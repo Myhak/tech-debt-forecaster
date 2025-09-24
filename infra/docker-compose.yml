@@ -1,0 +1,79 @@
+name: techdebt
+
+services:
+  # === Инфраструктура ===
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: techdebt
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  # === Микросервисы ===
+  data-collector:
+    build: ../data-collector
+    ports:
+      - "8001:8001"
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+    depends_on:
+      - kafka
+
+  ml-prediction:
+    build: ../ml-prediction
+    ports:
+      - "8002:8002"
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+    depends_on:
+      - kafka
+
+  recommendation-engine:
+    build: ../recommendation-engine
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+    depends_on:
+      - kafka
+
+  dashboard-backend:
+    build: ../dashboard/backend
+    ports:
+      - "8003:8003"
+    depends_on:
+      - postgres
+
+  dashboard-frontend:
+    build: ../dashboard/frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - dashboard-backend
+
